@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>برنامج فيلم التطريز الإلكتروني</title>
+<style>
+  body{font-family:system-ui,Segoe UI,Arial;direction:rtl;padding:18px;background:#f5f5f5}
+  h2{text-align:center}
+  label{display:block;margin-top:8px}
+  input,select,textarea{width:100%;padding:8px;margin-top:6px;box-sizing:border-box;border:1px solid #ccc;border-radius:6px}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .col{flex:1;min-width:220px}
+  #previewWrap{border:1px solid #ddd;padding:12px;margin-top:12px;border-radius:8px;background:#fff}
+  #svgPreview{width:100%;height:360px;background:#f8f8f8;border-radius:6px;text-align:center}
+  button{padding:8px 12px;margin-top:10px;background:#2a7ae2;color:white;border:none;border-radius:6px;cursor:pointer}
+  button:hover{background:#155fc0}
+</style>
+</head>
+<body>
+
+<h2>🎨 برنامج تصميم بيانات التطريز — Film Embroidery Maker</h2>
+
+<div style="max-width:900px;margin:auto;background:white;padding:16px;border-radius:12px;box-shadow:0 0 10px rgba(0,0,0,0.1)">
+  <label>اسم العميل
+    <input id="clientName" placeholder="اسم العميل" />
+  </label>
+
+  <div class="row">
+    <div class="col">
+      <label>مكان التطريز
+        <select id="position">
+          <option>صدر أعلى</option>
+          <option>ظهر</option>
+          <option>كم</option>
+          <option>جيب</option>
+        </select>
+      </label>
+    </div>
+    <div class="col">
+      <label>طريقة التطريز
+        <select id="method">
+          <option>تطريز رقمي</option>
+          <option>تطريز يدوي</option>
+          <option>تطريز حر</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <label>عدد الغرز
+        <input id="stitches" type="number" value="1500" min="0" />
+      </label>
+    </div>
+    <div class="col">
+      <label>كثافة الغرزة (0 - 100)
+        <input id="density" type="number" value="60" min="0" max="100" />
+      </label>
+    </div>
+  </div>
+
+  <label>لون الغرز
+    <input id="color" type="color" value="#d9534f" />
+  </label>
+
+  <label>شكل التطريز (اختر شكلًا أو ارفع SVG)
+    <select id="shapeSelect">
+      <option value="circle">دائرة</option>
+      <option value="rectangle">مستطيل</option>
+      <option value="star">نجمة</option>
+      <option value="upload">تحميل SVG (رفع ملف)</option>
+    </select>
+  </label>
+  <input id="svgUpload" type="file" accept=".svg" style="display:none" />
+
+  <label>ملاحظات
+    <textarea id="notes" rows="2"></textarea>
+  </label>
+
+  <div style="text-align:center">
+    <button id="previewBtn">عرض المعاينة</button>
+    <button id="exportJson">تصدير JSON</button>
+    <button id="exportSvg">تصدير SVG</button>
+  </div>
+
+  <div id="previewWrap">
+    <div id="svgPreview"></div>
+  </div>
+</div>
+
+<script>
+  const previewBtn = document.getElementById('previewBtn');
+  const svgPreview = document.getElementById('svgPreview');
+  const exportJsonBtn = document.getElementById('exportJson');
+  const exportSvgBtn = document.getElementById('exportSvg');
+  const svgUpload = document.getElementById('svgUpload');
+  let uploadedSvgContent = null;
+
+  document.getElementById('shapeSelect').addEventListener('change', e=>{
+    if(e.target.value === 'upload') svgUpload.style.display='block'; else svgUpload.style.display='none';
+  });
+
+  svgUpload.addEventListener('change', async e=>{
+    const f = e.target.files[0];
+    if(!f) return;
+    uploadedSvgContent = await f.text();
+    alert('✅ تم رفع ملف SVG بنجاح! اضغط "عرض المعاينة" لتحديث العرض.');
+  });
+
+  function buildDesignObject(){
+    return {
+      id: 'design-' + Date.now(),
+      client: { name: document.getElementById('clientName').value || '' },
+      position: document.getElementById('position').value,
+      method: document.getElementById('method').value,
+      stitches: Number(document.getElementById('stitches').value),
+      density: Number(document.getElementById('density').value)/100,
+      color: document.getElementById('color').value,
+      shape: document.getElementById('shapeSelect').value,
+      notes: document.getElementById('notes').value
+    };
+  }
+
+  function generateSvg(design, size=600){
+    const w = size, h = Math.round(size*0.6);
+    const margin = 40;
+    const innerW = w - margin*2, innerH = h - margin*2;
+    let shapePath = '';
+
+    if(design.shape === 'rectangle'){
+      shapePath = `<rect x="${margin}" y="${margin}" width="${innerW}" height="${innerH}" rx="12" />`;
+    } else if(design.shape === 'circle'){
+      const cx = w/2, cy = h/2, r = Math.min(innerW,innerH)/2;
+      shapePath = `<circle cx="${cx}" cy="${cy}" r="${r}" />`;
+    } else if(design.shape === 'star'){
+      const cx = w/2, cy = h/2, r = Math.min(innerW,innerH)/2;
+      let d=''; const spikes=5;
+      for(let i=0;i<spikes*2;i++){
+        const radius = (i%2===0)? r : r*0.45;
+        const angle = Math.PI * i / spikes;
+        const x = cx + Math.cos(angle) * radius;
+        const y = cy + Math.sin(angle) * radius;
+        d += (i===0? 'M':'L') + x + ' ' + y + ' ';
+      }
+      d += 'Z';
+      shapePath = `<path d="${d}" />`;
+    } else if(design.shape === 'upload' && uploadedSvgContent){
+      const inner = uploadedSvgContent.replace(/<\/*svg[^>]*>/g,'');
+      shapePath = `<g transform="translate(${margin},${margin}) scale(${Math.min(innerW/400, innerH/400)})">${inner}</g>`;
+    } else {
+      const cx = w/2, cy = h/2, r = Math.min(innerW,innerH)/2;
+      shapePath = `<circle cx="${cx}" cy="${cy}" r="${r}" />`;
+    }
+
+    const totalStitches = Math.max(0, design.stitches || 1000);
+    const density = Math.max(0.01, design.density || 0.5);
+    const approxPoints = Math.max(10, Math.round(Math.sqrt(totalStitches * Math.max(0.1,density) )));
+    const cols = Math.max(4, Math.round(approxPoints));
+    const rows = Math.max(4, Math.round(approxPoints/1.6));
+    const points = [];
+    for(let rI=0;rI<rows;rI++){
+      for(let cI=0;cI<cols;cI++){
+        const x = margin + (cI + 0.5) * (innerW/cols);
+        const y = margin + (rI + 0.5) * (innerH/rows);
+        const jitter = (1-density) * 6;
+        const rx = x + (Math.random()*2-1)*jitter;
+        const ry = y + (Math.random()*2-1)*jitter;
+        points.push({x:rx,y:ry});
+      }
+    }
+
+    const stitchDots = points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="${1.2 + density*1.8}" fill="${design.color}" opacity="0.95" />`).join('\n');
+
+    const svg = `<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  <defs>
+    <style>.shape{fill:none;stroke:#333;stroke-width:1.2;opacity:0.25}</style>
+  </defs>
+  <rect width="100%" height="100%" fill="#fff"/>
+  <g>${shapePath}</g>
+  <g id="stitches">${stitchDots}</g>
+  <text x="12" y="${h - 12}" font-size="12" fill="#444">موقع: ${design.position} — طريقة: ${design.method} — غرز: ${design.stitches} — كثافة: ${(design.density*100).toFixed(0)}%</text>
+</svg>`;
+    return svg;
+  }
+
+  previewBtn.addEventListener('click', ()=>{
+    const design = buildDesignObject();
+    const svg = generateSvg(design, 900);
+    svgPreview.innerHTML = svg;
+  });
+
+  exportJsonBtn.addEventListener('click', ()=>{
+    const design = buildDesignObject();
+    const blob = new Blob([JSON.stringify(design, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = design.id + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  exportSvgBtn.addEventListener('click', ()=>{
+    const design = buildDesignObject();
+    const svg = generateSvg(design, 1200);
+    const blob = new Blob([svg], {type:'image/svg+xml'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = design.id + '.svg';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  });
+</script>
+
+</body>
+</html>
